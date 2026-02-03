@@ -278,3 +278,6 @@ Desktop Pixel Pet 是一个面向开源社区的桌面像素宠物项目：核�
 
 ## 版权与扩展
 - 可自由扩展更多像素宠物与动画帧、增加音效等。
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=CanFlyhang/Desktop-Pixel-Pet&type=date&legend=top-left)](https://www.star-history.com/#CanFlyhang/Desktop-Pixel-Pet&type=date&legend=top-left)
