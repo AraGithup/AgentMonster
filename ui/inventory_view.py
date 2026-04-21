@@ -57,7 +57,7 @@ class InventoryView(tk.Frame):
                 w.destroy()
             except Exception:
                 pass
-        user = self.dm.get_user(self.controller.current_user) or {}
+        user = self.dm.get_user("user") or {}
         inv: Dict[str, int] = dict(user.get("inventory", {}))
         foods = self.dm.get_foods()
 

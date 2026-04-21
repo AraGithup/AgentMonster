@@ -44,6 +44,18 @@ class PetNotifier:
         """通知宠物：正在执行命令"""
         self._writer.set_executing(command, message)
         
+    def reading(self, message: str = "阅读中..."):
+        """通知宠物：正在读取文件/图片"""
+        self._writer.set_reading(message)
+        
+    def writing(self, message: str = "记录中..."):
+        """通知宠物：正在写入/编辑文件"""
+        self._writer.set_writing(message)
+        
+    def waiting(self, message: str = "等待中..."):
+        """通知宠物：等待用户回复"""
+        self._writer.set_waiting(message)
+        
     def completed(self, message: str = "任务完成！"):
         """通知宠物：任务完成"""
         self._writer.set_completed(message)
@@ -88,6 +100,12 @@ if __name__ == "__main__":
         pet.error(message or "发生错误")
     elif state == "idle":
         pet.idle(message)
+    elif state == "reading":
+        pet.reading(message or "阅读中...")
+    elif state == "writing":
+        pet.writing(message or "记录中...")
+    elif state == "waiting":
+        pet.waiting(message or "等待中...")
     else:
         print(f"未知状态: {state}")
         sys.exit(1)

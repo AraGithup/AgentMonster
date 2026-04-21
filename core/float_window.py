@@ -707,8 +707,20 @@ class FloatWindow:
                 self._show_work_bubble("工作中... 🛠️")
                 
         elif state == OpenClawState.EXECUTING:
-            self.animator.play_animation("typing")
+            self.animator.play_animation("working")
             self._show_work_bubble("执行中... ⚡")
+            
+        elif state == OpenClawState.READING:
+            self.animator.play_animation("reading")
+            self._show_work_bubble("📖 阅读中...")
+            
+        elif state == OpenClawState.WRITING:
+            self.animator.play_animation("working")
+            self._show_work_bubble("📝 记录中...")
+            
+        elif state == OpenClawState.WAITING:
+            self.animator.play_animation("idle")
+            self._show_work_bubble("💤 等待中...")
             
         elif state == OpenClawState.COMPLETED:
             self.animator.play_animation("alert")

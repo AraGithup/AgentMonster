@@ -59,9 +59,7 @@ class HomeView(tk.Frame):
         self.btn_float.pack(side="left", padx=8)
         tk.Button(foot, text="进入商城", command=lambda: self.controller.show("mall")).pack(side="left", padx=8)
         tk.Button(foot, text="粮仓", command=lambda: self.controller.show("inventory")).pack(side="left", padx=8)
-        tk.Button(foot, text="账户", command=lambda: self.controller.show("account")).pack(side="left", padx=8)
         tk.Button(foot, text="设置", command=lambda: self.controller.show("settings")).pack(side="left", padx=8)
-        tk.Button(foot, text="退出登录", command=self.controller.logout).pack(side="right", padx=8)
 
     def _on_frame_configure(self, event) -> None:
         """当网格内容变化时，更新 Canvas 滚动范围"""
@@ -85,9 +83,8 @@ class HomeView(tk.Frame):
         except Exception:
             pass
 
-        username = self.controller.current_user
-        self.user_label.configure(text=f"用户：{username}")
-        user = self.dm.get_user(username)
+        self.user_label.configure(text="用户：user")
+        user = self.dm.get_user("user")
         total = int(user.get("total_run_time", 0)) if user else 0
         self.time_label.configure(text=f"总时间：{RuntimeTracker.format_hms(total)}")
         self._render_grid()
@@ -110,7 +107,7 @@ class HomeView(tk.Frame):
                 pass
         self._grid_items.clear()
 
-        username = self.controller.current_user
+        username = "user"
         user = self.dm.get_user(username) or {}
         unlocked = user.get("unlocked_pets", [])
         pet_times: Dict[str, int] = user.get("pet_run_time", {})
@@ -246,7 +243,7 @@ class HomeView(tk.Frame):
         try:
             self.controller.float_window = FloatWindow(
                 root=self.controller.root,
-                username=self.controller.current_user,
+                username="user",
                 pet_frames_path=frames_path,
                 tracker=self.tracker,
                 data_manager=self.dm,
@@ -256,7 +253,7 @@ class HomeView(tk.Frame):
             )
             
             # 立即应用用户配置
-            user = self.dm.get_user(self.controller.current_user)
+            user = self.dm.get_user("user")
             if user:
                 self.controller.apply_settings(user.get("settings", {}))
                 
@@ -266,3 +263,4 @@ class HomeView(tk.Frame):
                 messagebox.showerror("错误", f"无法启动悬浮窗：{e}")
             except Exception:
                 pass
+               pass

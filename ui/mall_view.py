@@ -82,7 +82,7 @@ class MallView(tk.Frame):
             self.canvas.bind_all("<MouseWheel>", self._on_mousewheel)
         except Exception:
             pass
-        user = self.dm.get_user(self.controller.current_user) or {}
+        user = self.dm.get_user("user") or {}
         total = int(user.get("total_run_time", 0))
         self.time_label.configure(text=f"货币：{RuntimeTracker.format_hms(total)}")
         self._render_list()
@@ -102,7 +102,7 @@ class MallView(tk.Frame):
             except Exception:
                 pass
         if self.mode == "pet":
-            user = self.dm.get_user(self.controller.current_user) or {}
+            user = self.dm.get_user("user") or {}
             unlocked = set(user.get("unlocked_pets", []))
             pets_cfg = self.dm.get_pets()
             locked = [name for name in pets_cfg.keys() if name not in unlocked]
@@ -136,7 +136,7 @@ class MallView(tk.Frame):
         items = []
         if self.mode == "pet":
             pets_cfg = self.dm.get_pets()
-            user = self.dm.get_user(self.controller.current_user) or {}
+            user = self.dm.get_user("user") or {}
             unlocked = set(user.get("unlocked_pets", []))
             items = [(name, pets_cfg[name]) for name in pets_cfg.keys() if name not in unlocked]
         else:
@@ -247,7 +247,7 @@ class MallView(tk.Frame):
 
     def _unlock_pet(self, pet_name: str) -> None:
         """通用解锁逻辑"""
-        user = self.dm.get_user(self.controller.current_user) or {}
+        user = self.dm.get_user("user") or {}
         unlocked: List[str] = list(user.get("unlocked_pets", []))
         if pet_name not in unlocked:
             unlocked.append(pet_name)
@@ -255,7 +255,7 @@ class MallView(tk.Frame):
         pet_times: Dict[str, int] = dict(user.get("pet_run_time", {}))
         pet_times.setdefault(pet_name, 0)
         
-        self.dm.enqueue_user_update(self.controller.current_user, {
+        self.dm.enqueue_user_update("user", {
             "unlocked_pets": unlocked,
             "pet_run_time": pet_times
         })
@@ -265,7 +265,7 @@ class MallView(tk.Frame):
         if not self.selected_pet:
             return
             
-        username = self.controller.current_user
+        username = "user"
         
         # 提示用户
         prompt = f"当前用户：{username}\n\n请输入针对该用户和宠物【{self.selected_pet}】的激活密钥：\n(请联系管理员获取)"
@@ -288,13 +288,13 @@ class MallView(tk.Frame):
         if self.mode == "pet":
             if not self.selected_pet:
                 return
-            user = self.dm.get_user(self.controller.current_user) or {}
+            user = self.dm.get_user("user") or {}
             pets_cfg = self.dm.get_pets()
             price = int(pets_cfg.get(self.selected_pet, {}).get("price", 0))
             if int(user.get("total_run_time", 0)) < price:
                 self._toast("运行时间不足，无法购买")
                 return
-            if not self.dm.deduct_total_run_time(self.controller.current_user, price):
+            if not self.dm.deduct_total_run_time("user", price):
                 self._toast("扣减失败，请重试")
                 return
             self._unlock_pet(self.selected_pet)
@@ -304,17 +304,17 @@ class MallView(tk.Frame):
             if not self.selected_food:
                 return
             qty = max(1, int(self.qty_var.get()))
-            user = self.dm.get_user(self.controller.current_user) or {}
+            user = self.dm.get_user("user") or {}
             foods_cfg = self.dm.get_foods()
             unit = int(foods_cfg.get(self.selected_food, {}).get("price", 0))
             total_price = unit * qty
             if int(user.get("total_run_time", 0)) < total_price:
                 self._toast("运行时间不足，无法购买")
                 return
-            if not self.dm.deduct_total_run_time(self.controller.current_user, total_price):
+            if not self.dm.deduct_total_run_time("user", total_price):
                 self._toast("扣减失败，请重试")
                 return
-            self.dm.add_inventory_item(self.controller.current_user, self.selected_food, qty)
+            self.dm.add_inventory_item("user", self.selected_food, qty)
             self._toast("购买成功，已入粮仓")
             # 重置选择
             self.selected_food = None

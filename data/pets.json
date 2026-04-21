@@ -127,5 +127,11 @@
     "description": "基于Trae IP设计的代码史莱姆，伴你写码",
     "pixel_size": "32x32",
     "frames": "assets\\pets\\pixel_trae_slime.json"
+  },
+  "殿下宠物": {
+    "price": 0,
+    "description": "GIF动画宠物：挠头/挖鼻/委屈/工具/阅读",
+    "pixel_size": "240x240",
+    "frames": "assets/pets/殿下宠物/"
   }
 }

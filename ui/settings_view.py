@@ -69,7 +69,7 @@ class SettingsView(tk.Frame):
 
     def on_show(self) -> None:
         """显示时加载当前配置"""
-        username = self.controller.current_user
+        username = "user"
         if not username:
             return
             
@@ -81,7 +81,7 @@ class SettingsView(tk.Frame):
 
     def _on_setting_change(self) -> None:
         """配置变更时立即保存并生效"""
-        username = self.controller.current_user
+        username = "user"
         if not username:
             return
             

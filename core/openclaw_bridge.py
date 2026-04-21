@@ -16,6 +16,9 @@ class OpenClawState(Enum):
     EXECUTING = "executing" # 执行命令
     COMPLETED = "completed" # 完成提醒
     ERROR = "error"         # 错误状态
+    READING = "reading"     # 读取文件/图片
+    WRITING = "writing"     # 写入/编辑文件
+    WAITING = "waiting"     # 等待用户回复
 
 
 @dataclass
@@ -260,6 +263,34 @@ class OpenClawStateWriter:
             state=OpenClawState.ERROR,
             message=error_message
         ))
+        
+    def set_reading(self, message: Optional[str] = None):
+        """设置阅读状态（读取文件/图片）"""
+        if self._start_time is None:
+            self._start_time = time.time()
+        self._write(OpenClawEvent(
+            state=OpenClawState.READING,
+            message=message,
+            duration_ms=self._calc_duration()
+        ))
+        
+    def set_writing(self, message: Optional[str] = None):
+        """设置写作状态（写入/编辑文件）"""
+        if self._start_time is None:
+            self._start_time = time.time()
+        self._write(OpenClawEvent(
+            state=OpenClawState.WRITING,
+            message=message,
+            duration_ms=self._calc_duration()
+        ))
+        
+    def set_waiting(self, message: Optional[str] = None):
+        """设置等待状态（等待用户回复）"""
+        self._start_time = None
+        self._write(OpenClawEvent(
+            state=OpenClawState.WAITING,
+            message=message
+        ))
 
 
 # 快捷函数，供OpenClaw直接调用
@@ -289,3 +320,9 @@ def notify_pet_state(state: str, **kwargs):
         writer.set_completed(kwargs.get("message"))
     elif state == "error":
         writer.set_error(kwargs.get("message", "发生错误"))
+    elif state == "reading":
+        writer.set_reading(kwargs.get("message"))
+    elif state == "writing":
+        writer.set_writing(kwargs.get("message"))
+    elif state == "waiting":
+        writer.set_waiting(kwargs.get("message"))
