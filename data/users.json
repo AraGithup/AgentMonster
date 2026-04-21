@@ -1,2 +1,17 @@
 {
+  "zhoukun": {
+    "password": "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92",
+    "security_question": "你的生日？",
+    "security_answer": "19900716",
+    "unlocked_pets": [
+      "像素小狗"
+    ],
+    "total_run_time": 1248,
+    "pet_run_time": {
+      "像素小狗": 1248
+    },
+    "settings": {
+      "warm_greetings": true
+    }
+  }
 }

@@ -16,6 +16,7 @@ from .pet import PetAnimator
 from .runtime_tracker import RuntimeTracker
 from .data_manager import DataManager  # Added import
 from .fatigue_detector import FatigueDetector
+from .openclaw_bridge import OpenClawStateListener, OpenClawEvent, OpenClawState
 
 
 class PixelContextMenu:
@@ -287,6 +288,13 @@ class FloatWindow:
 
         # 开始计时
         self.tracker.start(username, self._pet_name_from_path(pet_frames_path))
+        
+        # OpenClaw状态监听
+        self.oc_listener = OpenClawStateListener()
+        self.oc_listener.on_state_change(self._on_openclaw_state_change)
+        self.oc_listener.start()
+        self._oc_completed_timer = None  # 完成提醒的自动回退定时器
+        
         # 驱动动画与刷新
         self._tick()
 
@@ -662,9 +670,123 @@ class FloatWindow:
         self.canvas.create_image(0, 0, image=self._photo, anchor="nw")
         self.top.after(120, self._tick)
 
+    def _on_openclaw_state_change(self, event: OpenClawEvent) -> None:
+        """OpenClaw状态变化回调：切换宠物动画"""
+        state = event.state
+        
+        # 取消之前的自动回退
+        if self._oc_completed_timer:
+            try:
+                self.top.after_cancel(self._oc_completed_timer)
+            except Exception:
+                pass
+            self._oc_completed_timer = None
+        
+        if state == OpenClawState.IDLE:
+            self.animator.play_animation("idle")
+            
+        elif state == OpenClawState.THINKING:
+            self.animator.play_animation("thinking")
+            # 显示思考气泡
+            self._show_work_bubble("思考中... 💭")
+            
+        elif state == OpenClawState.TOOL_CALL:
+            # 根据工具类型选择动画
+            tool = event.tool_name or event.skill_name or ""
+            if tool in ("web_search", "web_fetch"):
+                self.animator.play_animation("working")
+                self._show_work_bubble(f"搜索中... 🔍")
+            elif tool == "exec":
+                self.animator.play_animation("typing")
+                self._show_work_bubble("执行中... ⚡")
+            elif tool.startswith("skill-") or event.skill_name:
+                self.animator.play_animation("working")
+                self._show_work_bubble(f"技能: {event.skill_name or tool} ✨")
+            else:
+                self.animator.play_animation("working")
+                self._show_work_bubble("工作中... 🛠️")
+                
+        elif state == OpenClawState.EXECUTING:
+            self.animator.play_animation("typing")
+            self._show_work_bubble("执行中... ⚡")
+            
+        elif state == OpenClawState.COMPLETED:
+            self.animator.play_animation("alert")
+            msg = event.message or "任务完成！"
+            duration_sec = event.duration_ms / 1000
+            self._show_work_bubble(f"✅ {msg}\n⏱️ {duration_sec:.1f}s", duration=4000)
+            # 3秒后自动回到idle
+            self._oc_completed_timer = self.top.after(3000, lambda: self.animator.play_animation("idle"))
+            
+        elif state == OpenClawState.ERROR:
+            self.animator.play_animation("sad")
+            self._show_work_bubble(f"❌ {event.message or '出错了...'}", duration=3000)
+            self._oc_completed_timer = self.top.after(3000, lambda: self.animator.play_animation("idle"))
+
+    def _show_work_bubble(self, text: str, duration: int = 2000) -> None:
+        """显示工作气泡（临时状态提示）"""
+        # 关闭已有气泡
+        if hasattr(self, '_work_bubble_win') and self._work_bubble_win:
+            try:
+                self._work_bubble_win.destroy()
+            except Exception:
+                pass
+                
+        try:
+            win = tk.Toplevel(self.top)
+            win.overrideredirect(True)
+            win.attributes("-topmost", True)
+            
+            # 气泡样式
+            bg = "#FFF9C4"  # 浅黄
+            fg = "#333"
+            
+            frame = tk.Frame(win, bg=bg, highlightbackground="#FFD700", highlightthickness=1)
+            frame.pack(fill="both", expand=True)
+            
+            tk.Label(frame, text=text, bg=bg, fg=fg, font=("微软雅黑", 9), 
+                    padx=8, pady=6, justify="left").pack()
+            
+            # 计算位置（宠物上方偏左）
+            win.update_idletasks()
+            bw = win.winfo_reqwidth()
+            bh = win.winfo_reqheight()
+            
+            wx = self.top.winfo_x()
+            wy = self.top.winfo_y()
+            ww = self.top.winfo_width()
+            
+            bx = wx + 10
+            by = wy - bh - 5
+            if by < 0:
+                by = wy + self.top.winfo_height() + 5
+                
+            win.geometry(f"{bw}x{bh}+{bx}+{by}")
+            self._work_bubble_win = win
+            
+            # 自动关闭
+            self.top.after(duration, lambda: self._close_work_bubble())
+            
+        except Exception:
+            pass
+            
+    def _close_work_bubble(self) -> None:
+        """关闭工作气泡"""
+        if hasattr(self, '_work_bubble_win') and self._work_bubble_win:
+            try:
+                self._work_bubble_win.destroy()
+            except Exception:
+                pass
+            self._work_bubble_win = None
+
     def close(self) -> None:
         """关闭悬浮窗并停止计时"""
         self._cancel_greeting()
+        # 停止OpenClaw监听
+        if hasattr(self, 'oc_listener') and self.oc_listener:
+            self.oc_listener.stop()
+        # 关闭工作气泡
+        self._close_work_bubble()
         self.tracker.stop()
         if hasattr(self, 'fatigue_detector'):
             self.fatigue_detector.stop()

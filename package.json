@@ -1,0 +1,26 @@
+{
+  "name": "openclaw-pet",
+  "version": "1.0.0",
+  "description": "OpenClaw桌面宠物集成工具 - 让AI助手有像素宠物陪伴",
+  "main": "cli/openclaw-pet.js",
+  "bin": {
+    "openclaw-pet": "./cli/openclaw-pet.js"
+  },
+  "scripts": {
+    "setup": "node cli/openclaw-pet.js setup",
+    "start": "node cli/openclaw-pet.js start",
+    "notify": "node cli/openclaw-pet.js notify",
+    "status": "node cli/openclaw-pet.js status"
+  },
+  "keywords": [
+    "openclaw",
+    "pixel-pet",
+    "desktop-pet",
+    "ai-companion"
+  ],
+  "author": "OpenClaw Community",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}
