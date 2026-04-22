@@ -4,7 +4,8 @@
     "security_question": "你的生日？",
     "security_answer": "19900716",
     "unlocked_pets": [
-      "像素小狗"
+      "像素小狗",
+      "殿下宠物"
     ],
     "total_run_time": 1248,
     "pet_run_time": {
@@ -13,5 +14,17 @@
     "settings": {
       "warm_greetings": true
     }
+  },
+  "user": {
+    "password_hash": "",
+    "unlocked_pets": [
+      "殿下宠物"
+    ],
+    "inventory": {},
+    "total_run_time": 6345,
+    "pet_run_time": {
+      "殿下宠物": 6345
+    },
+    "settings": {}
   }
 }

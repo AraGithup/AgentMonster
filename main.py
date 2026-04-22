@@ -8,7 +8,7 @@ class SimplePetApp:
     """简化版桌面宠物入口：无登录、无主页，直接启动浮窗"""
 
     DEFAULT_USER = "user"
-    DEFAULT_PET = "像素小狗"
+    DEFAULT_PET = "殿下宠物"
 
     def __init__(self) -> None:
         self.root = tk.Tk()

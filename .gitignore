@@ -1,4 +1,39 @@
+# Python
 __pycache__/
-venv/
 *.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 宠物运行时数据
+data/users.json
+data/pets.json
+*.pid
 .pet_state.json
+
+# 日志
+*.log
+/tmp/
+
+# 测试文件
+test_*.py
+test_*.js
+run_*.sh
+run_*.command
+gif_test/

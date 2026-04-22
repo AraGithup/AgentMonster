@@ -61,11 +61,11 @@ class OpenClawStateListener:
     """
     OpenClaw状态监听器
     
-    监听 ~/.openclaw/workspace/.pet_state.json 文件变化
+    监听 ~/.pixel-pet/.pet_state.json 文件变化
     将OpenClaw的工作状态同步给桌面宠物
     """
     
-    DEFAULT_STATE_FILE = os.path.expanduser("~/.openclaw/workspace/.pet_state.json")
+    DEFAULT_STATE_FILE = os.path.expanduser("~/.pixel-pet/.pet_state.json")
     POLL_INTERVAL_MS = 150  # 轮询间隔，毫秒
     
     def __init__(self, state_file: Optional[str] = None):
@@ -174,7 +174,7 @@ class OpenClawStateWriter:
         writer.set_completed("分析完成！")
     """
     
-    DEFAULT_STATE_FILE = os.path.expanduser("~/.openclaw/workspace/.pet_state.json")
+    DEFAULT_STATE_FILE = os.path.expanduser("~/.pixel-pet/.pet_state.json")
     
     def __init__(self, state_file: Optional[str] = None):
         self.state_file = state_file or self.DEFAULT_STATE_FILE

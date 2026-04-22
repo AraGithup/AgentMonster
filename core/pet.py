@@ -10,8 +10,6 @@ try:
 except Exception:
     pygame = None
 
-from .assets_loader import AssetsLoader
-
 
 class PetAnimator:
     """桌宠动画器：支持 PNG序列 / GIF / JSON帧，统一播放接口，零额外依赖
@@ -45,15 +43,18 @@ class PetAnimator:
         self._state = "idle"
         self._interact_ticks = 0
         self._alert_ticks = 0
+        self._once_mode = False  # 一次性播放模式
+        self._once_then_anim = None
 
         self.animations: Dict[str, Dict] = {}
 
         # 视频模式（PNG序列/GIF）
         self._is_video_mode = False
         self._video_frames: Dict[str, List[Image.Image]] = {}
+        self._video_durations: Dict[str, List[int]] = {}  # 每帧原始延迟(ms)
 
         # JSON回退
-        self._json_frames: List["pygame.Surface"] = []
+        self._json_frames: List = []
         self._frame_names: Dict[str, int] = {}
 
         if not self._try_load_videos(source_path):
@@ -112,9 +113,10 @@ class PetAnimator:
 
         self._is_video_mode = True
         for name, filepath in videos.items():
-            frames = self._preload_media(filepath)
+            frames, durations = self._preload_media(filepath)
             if frames:
                 self._video_frames[name] = frames
+                self._video_durations[name] = durations
                 if self.raw_w == 32 and self.raw_h == 32:
                     self.raw_w, self.raw_h = frames[0].width, frames[0].height
 
@@ -124,10 +126,14 @@ class PetAnimator:
 
         for name in self._video_frames:
             fcount = len(self._video_frames[name])
+            durations = self._video_durations.get(name, [])
             cfg = anim_cfg.get(name, {})
+            # 用实际帧延迟计算fps，或使用配置值
+            avg_dur = sum(durations) / len(durations) if durations else 100
+            inferred_fps = max(1, int(1000 / avg_dur))
             self.animations[name] = {
                 "frames": list(range(fcount)),
-                "fps": cfg.get("fps", 4),
+                "fps": cfg.get("fps", inferred_fps),
                 "loop": cfg.get("loop", True),
                 "on_complete": cfg.get("on_complete", None),
             }
@@ -150,36 +156,42 @@ class PetAnimator:
                 except Exception:
                     pass
 
-    def _preload_media(self, filepath: str) -> List[Image.Image]:
-        """预加载：GIF逐帧或PNG序列目录"""
+    def _preload_media(self, filepath: str) -> Tuple[List[Image.Image], List[int]]:
+        """预加载：GIF逐帧或PNG序列目录，返回(帧列表, 延迟列表)"""
         if filepath.endswith(".gif"):
             return self._preload_gif(filepath)
         elif os.path.isdir(filepath):
             return self._preload_png_sequence(filepath)
-        return []
+        return [], []
 
-    def _preload_gif(self, filepath: str) -> List[Image.Image]:
-        """PIL读取GIF全部帧"""
+    def _preload_gif(self, filepath: str) -> Tuple[List[Image.Image], List[int]]:
+        """PIL读取GIF全部帧，保留原始帧延迟(ms)"""
         frames = []
+        durations = []
         try:
             with Image.open(filepath) as gif:
                 for frame in ImageSequence.Iterator(gif):
                     frames.append(frame.copy().convert("RGBA"))
+                    # 保留原始帧延迟，默认100ms兜底
+                    dur = frame.info.get('duration', 100)
+                    durations.append(max(20, dur))  # 最低20ms避免过快
         except Exception as e:
             print(f"[PetAnimator] GIF加载失败: {e}")
-        return frames
+        return frames, durations
 
-    def _preload_png_sequence(self, dirpath: str) -> List[Image.Image]:
-        """读取目录下所有PNG，按文件名排序"""
+    def _preload_png_sequence(self, dirpath: str) -> Tuple[List[Image.Image], List[int]]:
+        """读取目录下所有PNG，按文件名排序，使用默认延迟"""
         frames = []
+        durations = []
         pngs = sorted([f for f in os.listdir(dirpath) if f.lower().endswith(".png")])
         for name in pngs:
             try:
                 img = Image.open(os.path.join(dirpath, name)).convert("RGBA")
                 frames.append(img)
+                durations.append(100)  # PNG默认100ms
             except Exception as e:
                 print(f"[PetAnimator] PNG加载失败 {name}: {e}")
-        return frames
+        return frames, durations
 
     # ---- JSON回退 ----
 
@@ -188,6 +200,7 @@ class PetAnimator:
             raise RuntimeError("未检测到 pygame，请先安装：pip install pygame")
         pygame.init()
 
+        from .assets_loader import AssetsLoader
         self.loader = AssetsLoader()
         self.raw_w, self.raw_h, frames_rgba = self.loader.load_frames(path)
         self._json_frames = self.loader.to_surfaces(frames_rgba)
@@ -245,47 +258,72 @@ class PetAnimator:
             return True
         return False
 
+    def play_once_then(self, anim_name: str, then_anim: str = "idle") -> bool:
+        """播放一次指定动画，播完自动切换到 then_anim（不循环）"""
+        if anim_name not in self.animations:
+            return False
+        # 修改当前动画为 non-loop，播完回 then_anim
+        self._current_anim = anim_name
+        self._anim_frame_idx = 0
+        self._frame_counter = 0
+        self._alert_ticks = 0
+        # 标记为非循环，播完后回 then_anim
+        self._once_mode = True
+        self._once_then_anim = then_anim
+        return True
+
+    def is_once_mode(self) -> bool:
+        return getattr(self, '_once_mode', False)
+
+    def next_frame(self) -> int:
+        """推进到下一帧，返回下一帧应该等待的毫秒数"""
+        if not self.animations:
+            return 120
+
+        anim = self.animations.get(self._current_anim, self.animations.get("idle", {}))
+        frame_list = anim.get("frames", [0])
+        loop = anim.get("loop", True)
+
+        # 推进帧索引
+        self._anim_frame_idx += 1
+        if self._anim_frame_idx >= len(frame_list):
+            if getattr(self, '_once_mode', False):
+                # 一次性模式：播完最后一帧后切换到目标动画
+                next_anim = self._once_then_anim
+                self._current_anim = next_anim
+                self._anim_frame_idx = 0
+                self._once_mode = False
+                self._once_then_anim = None
+                # 递归计算新动画的延迟
+                return self.next_frame()
+            elif loop:
+                self._anim_frame_idx = 0
+            else:
+                self._anim_frame_idx = len(frame_list) - 1
+
+        if self._interact_ticks > 0:
+            self._interact_ticks -= 1
+
+        # 计算下一帧延迟
+        if self._is_video_mode:
+            durations = self._video_durations.get(self._current_anim, [])
+            idx = min(self._anim_frame_idx, len(durations) - 1)
+            return durations[idx] if durations else 100
+        else:
+            # JSON 像素帧使用 fps
+            fps = anim.get("fps", 4)
+            return max(16, int(1000 / fps))
+
     def get_current_animation(self) -> str:
         return self._current_anim
 
     @property
     def w(self) -> int:
-        return self.raw_w * self.scale
+        return int(self.raw_w * self.scale)
 
     @property
     def h(self) -> int:
-        return self.raw_h * self.scale
-
-    def next_frame(self) -> None:
-        if not self.animations:
-            return
-
-        anim = self.animations.get(self._current_anim, self.animations.get("idle", {}))
-        frame_list = anim.get("frames", [0])
-        fps = anim.get("fps", 4)
-        loop = anim.get("loop", True)
-        frame_interval = max(1, int(8 / fps))
-
-        self._frame_counter += 1
-        if self._frame_counter < frame_interval:
-            if self._interact_ticks > 0:
-                self._interact_ticks -= 1
-            return
-
-        self._frame_counter = 0
-        self._anim_frame_idx += 1
-        if self._anim_frame_idx >= len(frame_list):
-            if loop:
-                self._anim_frame_idx = 0
-            else:
-                self._anim_frame_idx = len(frame_list) - 1
-                on_complete = anim.get("on_complete")
-                if on_complete and on_complete in self.animations:
-                    self._current_anim = on_complete
-                    self._anim_frame_idx = 0
-
-        if self._interact_ticks > 0:
-            self._interact_ticks -= 1
+        return int(self.raw_h * self.scale)
 
     def _resolve_frame_index(self, frame_ref) -> int:
         if isinstance(frame_ref, int):
@@ -300,13 +338,13 @@ class PetAnimator:
 
     # ---- 图像输出 ----
 
-    def get_tk_image(self, outline_color: Optional[Tuple[int, int, int]] = None) -> "ImageTk.PhotoImage":
+    def get_tk_image(self, outline_color: Optional[Tuple[int, int, int]] = None, master=None) -> "ImageTk.PhotoImage":
         img = self._get_current_pil_image()
         if outline_color:
             img = self._apply_outline(img, outline_color)
         if self.scale != 1 and img.size != (self.w, self.h):
             img = img.resize((self.w, self.h), Image.NEAREST)
-        return ImageTk.PhotoImage(img)
+        return ImageTk.PhotoImage(img, master=master)
 
     def _get_current_pil_image(self) -> Image.Image:
         anim = self.animations.get(self._current_anim, self.animations.get("idle", {}))

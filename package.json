@@ -1,26 +1,36 @@
 {
-  "name": "openclaw-pet",
+  "name": "pixel-pet",
   "version": "1.0.0",
-  "description": "OpenClaw桌面宠物集成工具 - 让AI助手有像素宠物陪伴",
-  "main": "cli/openclaw-pet.js",
+  "description": "桌面像素宠物 - AI Agent 状态可视化伴侣",
+  "main": "lib/index.js",
   "bin": {
-    "openclaw-pet": "./cli/openclaw-pet.js"
+    "pixel-pet": "bin/pet.js"
   },
   "scripts": {
-    "setup": "node cli/openclaw-pet.js setup",
-    "start": "node cli/openclaw-pet.js start",
-    "notify": "node cli/openclaw-pet.js notify",
-    "status": "node cli/openclaw-pet.js status"
+    "start": "node bin/pet.js start",
+    "notify": "node bin/pet.js notify",
+    "install-py": "pip3 install pygame Pillow",
+    "test": "node bin/pet.js test"
   },
   "keywords": [
-    "openclaw",
-    "pixel-pet",
     "desktop-pet",
-    "ai-companion"
+    "pixel-pet",
+    "ai-agent",
+    "openclaw",
+    "status-visualization"
   ],
-  "author": "OpenClaw Community",
+  "author": "AraMac",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AraMac/pixel-pet.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AraMac/pixel-pet/issues"
+  },
+  "homepage": "https://github.com/AraMac/pixel-pet#readme",
   "engines": {
-    "node": ">=18"
+    "node": ">=14.0.0",
+    "python3": ">=3.9.0"
   }
 }

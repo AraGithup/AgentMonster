@@ -3,7 +3,10 @@ import time
 import random
 import tkinter as tk
 from typing import Callable, Optional
-import pygame  # Added pygame import
+try:
+    import pygame
+except Exception:
+    pygame = None
 
 try:
     import win32con
@@ -253,7 +256,7 @@ class FloatWindow:
             bg = "#000000"
         self.top.configure(bg=bg)
 
-        self.animator = PetAnimator(pet_frames_path, scale=5)
+        self.animator = PetAnimator(pet_frames_path, scale=0.5)
         
         self.canvas = tk.Canvas(self.top, width=self.animator.w, height=self.animator.h, highlightthickness=0, bg=bg)
         self.canvas.pack()
@@ -290,10 +293,12 @@ class FloatWindow:
         self.tracker.start(username, self._pet_name_from_path(pet_frames_path))
         
         # OpenClaw状态监听
+        self._oc_completed_timer = None  # 完成提醒的自动回退定时器（必须在listener之前初始化）
+        self._anim_queue = []  # 动画队列: [(anim_name, is_once, state), ...]
+        self._queue_check_scheduled = False
         self.oc_listener = OpenClawStateListener()
         self.oc_listener.on_state_change(self._on_openclaw_state_change)
         self.oc_listener.start()
-        self._oc_completed_timer = None  # 完成提醒的自动回退定时器
         
         # 驱动动画与刷新
         self._tick()
@@ -397,7 +402,7 @@ class FloatWindow:
         self.frames_path = frames_path
         
         # 3. 重置动画器
-        self.animator = PetAnimator(frames_path, scale=5)
+        self.animator = PetAnimator(frames_path, scale=0.5)
         
         # 4. 调整画布与窗口尺寸
         # 注意：如果尺寸变化很大，可能需要重新计算位置居中？
@@ -505,7 +510,7 @@ class FloatWindow:
     def _tick_manual(self) -> None:
         """手动刷新一帧（非递归，用于切换时立即更新）"""
         self.animator.next_frame()
-        self._photo = self.animator.get_tk_image()
+        self._photo = self.animator.get_tk_image(master=self.top)
         self.canvas.configure(width=self.animator.w, height=self.animator.h)
         self.canvas.create_image(0, 0, image=self._photo, anchor="nw")
 
@@ -598,8 +603,6 @@ class FloatWindow:
 
     def _tick(self) -> None:
         """定时刷新动画与画布显示"""
-        self.animator.next_frame()
-        
         # 获取疲劳状态并决定轮廓颜色
         status = self.fatigue_detector.get_status()
         outline_color = None
@@ -665,75 +668,111 @@ class FloatWindow:
             if int(time.time() * 2) % 2 == 0:
                 outline_color = (255, 255, 0)
 
-        self._photo = self.animator.get_tk_image(outline_color=outline_color)
+        self._photo = self.animator.get_tk_image(outline_color=outline_color, master=self.top)
         self.canvas.configure(width=self.animator.w, height=self.animator.h)
         self.canvas.create_image(0, 0, image=self._photo, anchor="nw")
-        self.top.after(120, self._tick)
+        delay_ms = self.animator.next_frame()
+        self.top.after(delay_ms, self._tick)
 
     def _on_openclaw_state_change(self, event: OpenClawEvent) -> None:
-        """OpenClaw状态变化回调：切换宠物动画"""
-        state = event.state
-        
-        # 取消之前的自动回退
+        """OpenClaw状态变化回调：在主线程中切换宠物动画"""
+        # 所有 GUI 操作必须放到主线程 (tkinter 线程安全)
+        self.top.after(0, lambda: self._do_state_change(event))
+
+    def _state_to_anim(self, state: OpenClawState) -> tuple[str, bool]:
+        """将状态映射为 (动画名, 是否一次性播放)"""
+        if state == OpenClawState.IDLE:
+            return ("idle", False)
+        elif state == OpenClawState.THINKING:
+            return ("thinking", False)
+        elif state == OpenClawState.TOOL_CALL:
+            return ("working", False)
+        elif state == OpenClawState.EXECUTING:
+            return ("working", False)
+        elif state == OpenClawState.READING:
+            return ("reading", False)
+        elif state == OpenClawState.WRITING:
+            return ("working", False)
+        elif state == OpenClawState.WAITING:
+            return ("idle", False)
+        elif state == OpenClawState.COMPLETED:
+            return ("thinking", True)
+        elif state == OpenClawState.ERROR:
+            return ("error", True)
+        return ("idle", False)
+
+    def _enqueue_state(self, event: OpenClawEvent) -> None:
+        """将状态加入动画队列"""
+        anim_name, is_once = self._state_to_anim(event.state)
+
+        # 如果新状态是非一次性（thinking/working/idle等），直接切换
+        if not is_once:
+            self._anim_queue = []
+            self.animator.play_animation(anim_name)
+            self._show_bubble_for_event(event)
+            return
+
+        # 新状态是一次性动画（completed/error）
+        if self.animator.is_once_mode():
+            # 当前也在播一次性：清空队列，保留最新（等当前播完再播）
+            self._anim_queue = [(anim_name, is_once, event)]
+            if not self._queue_check_scheduled:
+                self._queue_check_scheduled = True
+                self._schedule_queue_check()
+            return
+        else:
+            # 当前在播循环动画：直接播放一次性动画
+            self._anim_queue = []
+            self.animator.play_once_then(anim_name, then_anim="idle")
+            self._queue_check_scheduled = True
+            self._schedule_queue_check()
+            self._show_bubble_for_event(event)
+
+    def _play_next_from_queue(self) -> None:
+        """从队列取出下一个动画播放"""
+        if not self._anim_queue:
+            # 队列空了，回到 idle
+            self.animator.play_animation("idle")
+            return
+
+        anim_name, is_once, event = self._anim_queue.pop(0)
+
+        # 播放
+        if is_once:
+            self.animator.play_once_then(anim_name, then_anim="idle")
+            self._queue_check_scheduled = True
+            self._schedule_queue_check()
+        else:
+            self.animator.play_animation(anim_name)
+
+        # 气泡提示
+        self._show_bubble_for_event(event)
+
+    def _show_bubble_for_event(self, event: OpenClawEvent) -> None:
+        """根据事件显示对应的气泡（已禁用）"""
+        pass  # 气泡显示已禁用
+
+    def _schedule_queue_check(self) -> None:
+        """轮询检查一次性动画是否播完"""
+        if not self.animator.is_once_mode():
+            self._queue_check_scheduled = False
+            self._play_next_from_queue()
+            return
+        # 还在播，100ms后再检查
+        self.top.after(100, self._schedule_queue_check)
+
+    def _do_state_change(self, event: OpenClawEvent) -> None:
+        """在主线程执行实际的状态切换——改为入队模式"""
+        # 取消之前的自动回退定时器（旧模式兼容）
         if self._oc_completed_timer:
             try:
                 self.top.after_cancel(self._oc_completed_timer)
             except Exception:
                 pass
             self._oc_completed_timer = None
-        
-        if state == OpenClawState.IDLE:
-            self.animator.play_animation("idle")
-            
-        elif state == OpenClawState.THINKING:
-            self.animator.play_animation("thinking")
-            # 显示思考气泡
-            self._show_work_bubble("思考中... 💭")
-            
-        elif state == OpenClawState.TOOL_CALL:
-            # 根据工具类型选择动画
-            tool = event.tool_name or event.skill_name or ""
-            if tool in ("web_search", "web_fetch"):
-                self.animator.play_animation("working")
-                self._show_work_bubble(f"搜索中... 🔍")
-            elif tool == "exec":
-                self.animator.play_animation("typing")
-                self._show_work_bubble("执行中... ⚡")
-            elif tool.startswith("skill-") or event.skill_name:
-                self.animator.play_animation("working")
-                self._show_work_bubble(f"技能: {event.skill_name or tool} ✨")
-            else:
-                self.animator.play_animation("working")
-                self._show_work_bubble("工作中... 🛠️")
-                
-        elif state == OpenClawState.EXECUTING:
-            self.animator.play_animation("working")
-            self._show_work_bubble("执行中... ⚡")
-            
-        elif state == OpenClawState.READING:
-            self.animator.play_animation("reading")
-            self._show_work_bubble("📖 阅读中...")
-            
-        elif state == OpenClawState.WRITING:
-            self.animator.play_animation("working")
-            self._show_work_bubble("📝 记录中...")
-            
-        elif state == OpenClawState.WAITING:
-            self.animator.play_animation("idle")
-            self._show_work_bubble("💤 等待中...")
-            
-        elif state == OpenClawState.COMPLETED:
-            self.animator.play_animation("alert")
-            msg = event.message or "任务完成！"
-            duration_sec = event.duration_ms / 1000
-            self._show_work_bubble(f"✅ {msg}\n⏱️ {duration_sec:.1f}s", duration=4000)
-            # 3秒后自动回到idle
-            self._oc_completed_timer = self.top.after(3000, lambda: self.animator.play_animation("idle"))
-            
-        elif state == OpenClawState.ERROR:
-            self.animator.play_animation("sad")
-            self._show_work_bubble(f"❌ {event.message or '出错了...'}", duration=3000)
-            self._oc_completed_timer = self.top.after(3000, lambda: self.animator.play_animation("idle"))
+
+        # 加入动画队列
+        self._enqueue_state(event)
 
     def _show_work_bubble(self, text: str, duration: int = 2000) -> None:
         """显示工作气泡（临时状态提示）"""
